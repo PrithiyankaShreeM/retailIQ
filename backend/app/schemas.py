@@ -67,6 +67,7 @@ class PurchaseCreate(BaseModel):
     items: List[PurchaseItemIn] = Field(min_length=1, max_length=500)
     source: str = Field(default="Manual Entry")
     original_filename: str = ""
+    storage_path: Optional[str] = None
     notes: str = ""
 
     @field_validator("supplier_name")

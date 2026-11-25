@@ -30,6 +30,7 @@ from .schemas import (
     PurchaseCreate, StockAdjustment, SettingsUpdate, AssistantQuery, TextToSpeechRequest, PasswordChange,
 )
 from .security import hash_password, verify_password, create_token, current_user
+from .storage_service import upload_bytes
 from .seed import seed_demo, DEMO_EMAIL
 from .sarvam import (
     speech_to_text, text_to_speech, is_sarvam_configured,
@@ -461,11 +462,25 @@ def create_purchase(payload: PurchaseCreate, user: User = Depends(current_user),
         ))
     purchase.total_cost = total_cost
     if payload.source in {"CSV Import", "Excel Import", "PDF Import"}:
+        expected_prefix = f"stores/{user.store_id}/imports/"
+
+        if payload.storage_path and not payload.storage_path.startswith(expected_prefix):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid supplier file storage path."
+        )
+
         db.add(ImportRecord(
-            store_id=user.store_id, filename=payload.original_filename or "supplier-stock-file",
-            import_type=payload.source, status="Completed", rows_received=len(payload.items),
-            rows_imported=len(payload.items), message=f"Saved as {purchase.purchase_number}",
+            store_id=user.store_id,
+            filename=payload.original_filename or "supplier-stock-file",
+            import_type=payload.source,
+            status="Completed",
+            rows_received=len(payload.items),
+            rows_imported=len(payload.items),
+            storage_path=payload.storage_path,
+            message=f"Saved as {purchase.purchase_number}",
         ))
+
     db.commit()
     db.refresh(purchase)
     return purchase_dict(purchase)
@@ -612,8 +627,30 @@ async def preview_purchase_import(
     if not rows:
         raise HTTPException(422, "No stock rows were found. Required columns: product_id, quantity, unit_cost")
     validated = validate_purchase_rows(rows, db, user.store_id)
+    storage_path = None
+
+    if any(row["valid"] for row in validated):
+        safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename)
+        storage_path = (
+            f"stores/{user.store_id}/imports/"
+            f"{uuid.uuid4().hex}/{safe_filename}"
+        )
+
+        content_type = file.content_type or "application/octet-stream"
+
+        try:
+            upload_bytes(content, storage_path, content_type)
+        except Exception:
+            raise HTTPException(
+                502,
+                "Could not save the supplier file to cloud storage. Please try again."
+            )
+
     return {
-        "filename": filename, "source": source, "rows": validated,
+        "filename": filename,
+        "source": source,
+        "rows": validated,
+        "storage_path": storage_path,
         "valid_count": sum(1 for row in validated if row["valid"]),
         "error_count": sum(1 for row in validated if not row["valid"]),
         "requires_confirmation": True,

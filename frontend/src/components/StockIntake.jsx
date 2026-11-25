@@ -38,8 +38,14 @@ export default function StockIntake({ open, onClose, products, initialMode = 'up
     try {
       const purchase = await post('/purchases', {
         supplier_name: supplier, invoice_number: invoice, notes,
-        source: preview.source, original_filename: preview.filename,
-        items: validRows.map((row) => ({ product_id: row.product_id, quantity: Number(row.quantity), unit_cost: Number(row.unit_cost || 0) })),
+        source: preview.source,
+        original_filename: preview.filename,
+        storage_path: preview.storage_path,
+        items: validRows.map((row) => ({
+          product_id: row.product_id,
+          quantity: Number(row.quantity),
+          unit_cost: Number(row.unit_cost || 0),
+        })),
       });
       notify(`${purchase.purchase_number} saved: ${validRows.length} stock row(s) received`, 'success');
       onSaved(); resetAndClose();

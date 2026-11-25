@@ -170,4 +170,5 @@ class ImportRecord(Base):
     rows_received = Column(Integer, default=0)
     rows_imported = Column(Integer, default=0)
     message = Column(Text, default="")
+    storage_path = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=utcnow)
